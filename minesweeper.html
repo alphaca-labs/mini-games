@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>지뢰찾기</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --color-surface: #F0EDE8;
+  --color-board: #D5CFC6;
+  --color-cell-closed: #E8E2D9;
+  --color-cell-closed-hover: #F2EDE5;
+  --color-cell-open: #C8C1B5;
+  --color-cell-pressed: #B8B0A3;
+  --color-flag-red: #E85D4A;
+  --color-mine-black: #2D2926;
+  --color-explode: #FF3B30;
+  --color-win: #34C759;
+  --color-timer: #007AFF;
+  --color-btn: #5B6EF5;
+  --color-btn-hover: #4A5CE0;
+  --color-btn-active: #3D4FCC;
+  --num-1: #2563EB; --num-2: #16A34A; --num-3: #E85D4A; --num-4: #7C3AED;
+  --num-5: #DC2626; --num-6: #0891B2; --num-7: #2D2926; --num-8: #6B7280;
+  --font-main: 'Nunito', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--color-surface);
+  font-family: var(--font-main);
+  display: flex; justify-content: center;
+  min-height: 100vh; padding: 24px 16px;
+  -webkit-user-select: none; user-select: none;
+}
+.container { max-width: 600px; width: 100%; }
+h1 { text-align: center; font-size: 28px; font-weight: 800; color: var(--color-mine-black); margin-bottom: 16px; }
+.top-bar {
+  height: 48px; padding: 0 12px; background: var(--color-board);
+  border-radius: var(--radius-lg); display: flex;
+  justify-content: space-between; align-items: center; margin-bottom: 12px;
+}
+.counter, .timer {
+  min-width: 72px; padding: 4px 8px; background: #1A1A1A;
+  border-radius: 6px; font-family: var(--font-mono);
+  font-size: 24px; font-weight: 700; text-align: center; letter-spacing: 2px;
+}
+.counter { color: var(--color-flag-red); }
+.timer { color: var(--color-timer); }
+.reset-button {
+  width: 40px; height: 40px; border: none; border-radius: var(--radius-md);
+  background: var(--color-cell-closed); font-size: 28px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.reset-button:hover { background: var(--color-cell-closed-hover); transform: scale(1.1); }
+.reset-button:active { background: var(--color-cell-pressed); transform: scale(0.95); }
+.board-wrapper {
+  padding: 8px; background: var(--color-board); border-radius: var(--radius-lg);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08); overflow-x: auto;
+}
+.board { display: grid; gap: 2px; margin: 0 auto; }
+.cell {
+  border-radius: var(--radius-sm); display: flex; align-items: center;
+  justify-content: center; cursor: pointer; font-family: var(--font-main);
+  font-weight: 800; transition: background 0.1s ease, box-shadow 0.1s ease;
+  -webkit-touch-callout: none; touch-action: manipulation;
+}
+.cell.closed {
+  background: var(--color-cell-closed);
+  box-shadow: inset -1px -1px 0 var(--color-cell-pressed), inset 1px 1px 0 #FFFFFF;
+}
+.cell.closed:hover { background: var(--color-cell-closed-hover); box-shadow: inset -1px -1px 0 var(--color-cell-open), inset 1px 1px 0 #FFFFFF; }
+.cell.closed:active { background: var(--color-cell-pressed); box-shadow: inset 1px 1px 0 #A09888, inset -1px -1px 0 var(--color-cell-open); }
+.cell.open { background: var(--color-cell-open); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06); cursor: default; }
+.cell.flagged { background: var(--color-cell-closed); box-shadow: inset -1px -1px 0 var(--color-cell-pressed), inset 1px 1px 0 #FFFFFF; }
+.cell.mine { background: var(--color-cell-open); cursor: default; }
+.cell.exploded { background: var(--color-explode); cursor: default; }
+.cell.open[data-num="1"] { color: var(--num-1); }
+.cell.open[data-num="2"] { color: var(--num-2); }
+.cell.open[data-num="3"] { color: var(--num-3); }
+.cell.open[data-num="4"] { color: var(--num-4); }
+.cell.open[data-num="5"] { color: var(--num-5); }
+.cell.open[data-num="6"] { color: var(--num-6); }
+.cell.open[data-num="7"] { color: var(--num-7); }
+.cell.open[data-num="8"] { color: var(--num-8); }
+@keyframes cell-reveal { 0%{transform:scale(1);opacity:1} 50%{transform:scale(0.85);opacity:0.7} 100%{transform:scale(1);opacity:1} }
+@keyframes explode-pulse { 0%{transform:scale(1)} 50%{transform:scale(1.2)} 100%{transform:scale(1)} }
+@keyframes mine-reveal { 0%{transform:scale(0);opacity:0} 60%{transform:scale(1.15);opacity:1} 100%{transform:scale(1);opacity:1} }
+@keyframes result-pop { 0%{transform:scale(0.5);opacity:0} 100%{transform:scale(1);opacity:1} }
+@keyframes spin-reset { 0%{transform:rotate(0)} 100%{transform:rotate(360deg)} }
+.cell.just-opened { animation: cell-reveal 0.2s ease-out; }
+.cell.exploded { animation: explode-pulse 0.4s ease-out; }
+.cell.mine-wave { animation: mine-reveal 0.3s cubic-bezier(0.34,1.56,0.64,1) both; }
+.reset-spinning { animation: spin-reset 0.4s ease-in-out; }
+.difficulty-bar { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
+.diff-btn {
+  padding: 8px 20px; border: none; border-radius: var(--radius-md);
+  background: var(--color-btn); color: #FFF; font-family: var(--font-main);
+  font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+.diff-btn:hover { background: var(--color-btn-hover); transform: translateY(-1px); }
+.diff-btn:active { background: var(--color-btn-active); transform: translateY(0); }
+.diff-btn.selected { background: var(--color-btn-active); box-shadow: 0 0 0 2px #FFF, 0 0 0 4px var(--color-btn-active); }
+.result-message {
+  text-align: center; font-size: 20px; font-weight: 700;
+  padding: 12px 24px; border-radius: var(--radius-lg); margin-top: 12px;
+  animation: result-pop 0.3s cubic-bezier(0.34,1.56,0.64,1);
+}
+.result-win { color: var(--color-win); background: rgba(52,199,89,0.1); }
+.result-lose { color: var(--color-explode); background: rgba(255,59,48,0.1); }
+@media (hover:none) { .cell.closed:hover { background: var(--color-cell-closed); box-shadow: inset -1px -1px 0 var(--color-cell-pressed), inset 1px 1px 0 #FFF; } }
+@media (max-width:479px) {
+  body { padding: 16px 8px; } h1 { font-size: 22px; }
+  .counter,.timer { font-size: 18px; min-width: 60px; }
+  .reset-button { width: 36px; height: 36px; font-size: 24px; }
+  .top-bar { height: 42px; padding: 0 8px; }
+  .board-wrapper { padding: 4px; } .board { gap: 1px; }
+  .diff-btn { padding: 6px 14px; font-size: 13px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>💣 지뢰찾기</h1>
+  <div class="top-bar">
+    <div class="counter" id="mineCount">010</div>
+    <button class="reset-button" id="resetBtn" onclick="resetGame()">😊</button>
+    <div class="timer" id="timer">000</div>
+  </div>
+  <div class="board-wrapper">
+    <div class="board" id="board"></div>
+  </div>
+  <div id="resultMsg"></div>
+  <div class="difficulty-bar">
+    <button class="diff-btn selected" onclick="setDifficulty(0,this)">초급</button>
+    <button class="diff-btn" onclick="setDifficulty(1,this)">중급</button>
+    <button class="diff-btn" onclick="setDifficulty(2,this)">고급</button>
+  </div>
+</div>
+<script>
+const DIFFICULTIES = [
+  { rows: 9, cols: 9, mines: 10, cellSize: 36, fontSize: 18, emojiSize: 18 },
+  { rows: 16, cols: 16, mines: 40, cellSize: 28, fontSize: 14, emojiSize: 14 },
+  { rows: 16, cols: 30, mines: 99, cellSize: 24, fontSize: 12, emojiSize: 12 },
+];
+const MOBILE_SIZES = [
+  { cellSize: 32, fontSize: 16, emojiSize: 16 },
+  { cellSize: 22, fontSize: 12, emojiSize: 12 },
+  { cellSize: 16, fontSize: 10, emojiSize: 10 },
+];
+let currentDiff = 0, grid = [], gameState = 'ready', timerVal = 0, timerInterval = null;
+let flagCount = 0, firstClick = true;
+
+function getResponsiveSizes(diffIdx) {
+  const w = window.innerWidth;
+  if (w < 480) return { ...DIFFICULTIES[diffIdx], ...MOBILE_SIZES[diffIdx] };
+  if (w < 769) {
+    const d = DIFFICULTIES[diffIdx], m = MOBILE_SIZES[diffIdx];
+    return { ...d, cellSize: Math.round((d.cellSize + m.cellSize) / 2 + 2), fontSize: Math.round((d.fontSize + m.fontSize) / 2), emojiSize: Math.round((d.emojiSize + m.emojiSize) / 2) };
+  }
+  return DIFFICULTIES[diffIdx];
+}
+
+function setDifficulty(idx, btn) {
+  currentDiff = idx;
+  document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  resetGame();
+}
+
+function resetGame() {
+  const btn = document.getElementById('resetBtn');
+  btn.textContent = '😊';
+  btn.classList.add('reset-spinning');
+  setTimeout(() => btn.classList.remove('reset-spinning'), 400);
+  clearInterval(timerInterval); timerInterval = null; timerVal = 0;
+  document.getElementById('timer').textContent = '000';
+  document.getElementById('resultMsg').innerHTML = '';
+  gameState = 'ready'; firstClick = true; flagCount = 0;
+  const d = DIFFICULTIES[currentDiff];
+  const s = getResponsiveSizes(currentDiff);
+  grid = [];
+  for (let r = 0; r < d.rows; r++) {
+    grid[r] = [];
+    for (let c = 0; c < d.cols; c++) {
+      grid[r][c] = { mine: false, open: false, flag: false, num: 0 };
+    }
+  }
+  document.getElementById('mineCount').textContent = String(d.mines).padStart(3, '0');
+  renderBoard(d, s);
+}
+
+function placeMines(safeR, safeC) {
+  const d = DIFFICULTIES[currentDiff];
+  let placed = 0;
+  while (placed < d.mines) {
+    const r = Math.floor(Math.random() * d.rows);
+    const c = Math.floor(Math.random() * d.cols);
+    if (grid[r][c].mine) continue;
+    if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue;
+    grid[r][c].mine = true; placed++;
+  }
+  for (let r = 0; r < d.rows; r++) {
+    for (let c = 0; c < d.cols; c++) {
+      if (grid[r][c].mine) continue;
+      let count = 0;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < d.rows && nc >= 0 && nc < d.cols && grid[nr][nc].mine) count++;
+      }
+      grid[r][c].num = count;
+    }
+  }
+}
+
+function renderBoard(d, s) {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  board.style.gridTemplateColumns = `repeat(${d.cols}, ${s.cellSize}px)`;
+  board.style.gridTemplateRows = `repeat(${d.rows}, ${s.cellSize}px)`;
+  board.style.width = `${d.cols * s.cellSize + (d.cols - 1) * 2}px`;
+  for (let r = 0; r < d.rows; r++) {
+    for (let c = 0; c < d.cols; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell closed';
+      cell.style.width = s.cellSize + 'px'; cell.style.height = s.cellSize + 'px';
+      cell.style.fontSize = s.fontSize + 'px';
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.addEventListener('click', () => onCellClick(r, c));
+      cell.addEventListener('contextmenu', e => { e.preventDefault(); onCellRightClick(r, c); });
+      let longPressTimer;
+      cell.addEventListener('touchstart', e => { longPressTimer = setTimeout(() => { e.preventDefault(); onCellRightClick(r, c); }, 400); }, { passive: false });
+      cell.addEventListener('touchend', () => clearTimeout(longPressTimer));
+      cell.addEventListener('touchmove', () => clearTimeout(longPressTimer));
+      cell.addEventListener('mousedown', () => { if (gameState === 'ready' || gameState === 'playing') document.getElementById('resetBtn').textContent = '😮'; });
+      cell.addEventListener('mouseup', () => { if (gameState === 'playing') document.getElementById('resetBtn').textContent = '😊'; });
+      board.appendChild(cell);
+    }
+  }
+}
+
+function getCell(r, c) {
+  return document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+function startTimer() {
+  if (timerInterval) return;
+  timerInterval = setInterval(() => {
+    timerVal++;
+    if (timerVal > 999) timerVal = 999;
+    document.getElementById('timer').textContent = String(timerVal).padStart(3, '0');
+  }, 1000);
+}
+
+function onCellClick(r, c) {
+  if (gameState === 'won' || gameState === 'lost') return;
+  const cell = grid[r][c];
+  if (cell.open || cell.flag) return;
+  if (firstClick) {
+    placeMines(r, c); firstClick = false; gameState = 'playing'; startTimer();
+  }
+  if (cell.mine) { gameOver(r, c); return; }
+  openCell(r, c);
+  checkWin();
+}
+
+function onCellRightClick(r, c) {
+  if (gameState === 'won' || gameState === 'lost') return;
+  const cell = grid[r][c];
+  if (cell.open) return;
+  cell.flag = !cell.flag;
+  flagCount += cell.flag ? 1 : -1;
+  const d = DIFFICULTIES[currentDiff];
+  document.getElementById('mineCount').textContent = String(d.mines - flagCount).padStart(3, '0');
+  const el = getCell(r, c);
+  const s = getResponsiveSizes(currentDiff);
+  if (cell.flag) { el.classList.add('flagged'); el.textContent = '🚩'; el.style.fontSize = s.emojiSize + 'px'; }
+  else { el.classList.remove('flagged'); el.textContent = ''; el.style.fontSize = s.fontSize + 'px'; }
+}
+
+function openCell(r, c) {
+  const d = DIFFICULTIES[currentDiff];
+  if (r < 0 || r >= d.rows || c < 0 || c >= d.cols) return;
+  const cell = grid[r][c];
+  if (cell.open || cell.flag || cell.mine) return;
+  cell.open = true;
+  const el = getCell(r, c);
+  const s = getResponsiveSizes(currentDiff);
+  el.className = 'cell open just-opened';
+  el.style.fontSize = s.fontSize + 'px';
+  if (cell.num > 0) { el.textContent = cell.num; el.dataset.num = cell.num; }
+  else {
+    el.textContent = '';
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      openCell(r + dr, c + dc);
+    }
+  }
+}
+
+function gameOver(clickR, clickC) {
+  gameState = 'lost';
+  clearInterval(timerInterval); timerInterval = null;
+  document.getElementById('resetBtn').textContent = '😵';
+  const d = DIFFICULTIES[currentDiff];
+  const s = getResponsiveSizes(currentDiff);
+  const el = getCell(clickR, clickC);
+  el.className = 'cell exploded';
+  el.textContent = '💥'; el.style.fontSize = s.emojiSize + 'px';
+  let idx = 0;
+  for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
+    if (grid[r][c].mine && !(r === clickR && c === clickC)) {
+      const mel = getCell(r, c);
+      mel.className = 'cell mine mine-wave';
+      mel.textContent = '💣'; mel.style.fontSize = s.emojiSize + 'px';
+      mel.style.animationDelay = (idx * 80) + 'ms'; idx++;
+    }
+  }
+  document.getElementById('resultMsg').innerHTML = '<div class="result-message result-lose">💥 게임 오버!</div>';
+}
+
+function checkWin() {
+  const d = DIFFICULTIES[currentDiff];
+  let closedSafe = 0;
+  for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
+    if (!grid[r][c].mine && !grid[r][c].open) closedSafe++;
+  }
+  if (closedSafe === 0) {
+    gameState = 'won';
+    clearInterval(timerInterval); timerInterval = null;
+    document.getElementById('resetBtn').textContent = '😎';
+    document.getElementById('resultMsg').innerHTML = `<div class="result-message result-win">🎉 승리! (${timerVal}초)</div>`;
+    // auto flag remaining mines
+    const d2 = DIFFICULTIES[currentDiff];
+    const s = getResponsiveSizes(currentDiff);
+    for (let r = 0; r < d2.rows; r++) for (let c = 0; c < d2.cols; c++) {
+      if (grid[r][c].mine && !grid[r][c].flag) {
+        grid[r][c].flag = true;
+        const el = getCell(r, c);
+        el.className = 'cell flagged';
+        el.textContent = '🚩'; el.style.fontSize = s.emojiSize + 'px';
+      }
+    }
+    document.getElementById('mineCount').textContent = '000';
+  }
+}
+
+window.addEventListener('resize', () => {
+  if (gameState === 'ready') resetGame();
+});
+resetGame();
+</script>
+</body>
+</html>
